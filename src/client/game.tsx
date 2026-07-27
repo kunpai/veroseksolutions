@@ -2,7 +2,6 @@ import './index.css';
 
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { navigateTo } from '@devvit/web/client';
 
 type Poop = {
   x: number;
@@ -149,6 +148,8 @@ export const SpritePoopGame = () => {
   const [lives, setLives] = useState(3);
   const [isPaused, setIsPaused] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const isMutedRef = useRef(false);
 
   // Audio Context & HTML Audio Refs
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -187,6 +188,7 @@ export const SpritePoopGame = () => {
 
   // Sound Synthesizers
   const playUkuleleNote = useCallback((frequency: number, startTime: number, duration: number) => {
+    if (isMutedRef.current) return;
     const audioCtx = audioContextRef.current;
     if (!audioCtx || frequency === 0) return;
 
@@ -210,6 +212,7 @@ export const SpritePoopGame = () => {
   const playMelodyRef = useRef<() => void>(() => {});
 
   const playMelody = useCallback(() => {
+    if (isMutedRef.current) return;
     const audioCtx = audioContextRef.current;
     if (!audioCtx || !musicPlayingRef.current) return;
 
@@ -226,15 +229,50 @@ export const SpritePoopGame = () => {
 
     const totalDuration = MELODY.reduce((sum, n) => sum + (n ? n.duration + 0.05 : 0), 0);
     melodyTimeoutRef.current = setTimeout(() => {
-      if (musicPlayingRef.current) playMelodyRef.current();
+      if (musicPlayingRef.current && !isMutedRef.current) playMelodyRef.current();
     }, totalDuration * 1000);
   }, [playUkuleleNote]);
 
   useEffect(() => {
     playMelodyRef.current = playMelody;
+  });
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      isMutedRef.current = next;
+      if (next) {
+        if (melodyTimeoutRef.current) {
+          clearTimeout(melodyTimeoutRef.current);
+          melodyTimeoutRef.current = null;
+        }
+        if (audioContextRef.current) {
+          audioContextRef.current.close().catch(() => {});
+          audioContextRef.current = null;
+        }
+        if (collectSoundRef.current) {
+          collectSoundRef.current.pause();
+          collectSoundRef.current.currentTime = 0;
+        }
+        if (powerupSoundRef.current) {
+          powerupSoundRef.current.pause();
+          powerupSoundRef.current.currentTime = 0;
+        }
+      } else {
+        if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
+          const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          audioContextRef.current = new AudioCtx();
+        }
+        if (musicPlayingRef.current) {
+          playMelody();
+        }
+      }
+      return next;
+    });
   }, [playMelody]);
 
   const playWarningBeep = useCallback(() => {
+    if (isMutedRef.current) return;
     const audioCtx = audioContextRef.current;
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
@@ -251,6 +289,7 @@ export const SpritePoopGame = () => {
   }, []);
 
   const playLaserZap = useCallback(() => {
+    if (isMutedRef.current) return;
     const audioCtx = audioContextRef.current;
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
@@ -267,6 +306,7 @@ export const SpritePoopGame = () => {
   }, []);
 
   const playDamageSound = useCallback(() => {
+    if (isMutedRef.current) return;
     const audioCtx = audioContextRef.current;
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
@@ -283,6 +323,7 @@ export const SpritePoopGame = () => {
   }, []);
 
   const playHeartSound = useCallback(() => {
+    if (isMutedRef.current) return;
     const audioCtx = audioContextRef.current;
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
@@ -414,6 +455,14 @@ export const SpritePoopGame = () => {
       state.gameOver = true;
       setIsGameOver(true);
       musicPlayingRef.current = false;
+      if (melodyTimeoutRef.current) {
+        clearTimeout(melodyTimeoutRef.current);
+        melodyTimeoutRef.current = null;
+      }
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
       if (state.score > state.highScore) {
         state.highScore = state.score;
         setHighScore(state.score);
@@ -446,7 +495,13 @@ export const SpritePoopGame = () => {
     setIsGameOver(false);
 
     musicPlayingRef.current = true;
-    playMelody();
+    if (!isMutedRef.current) {
+      if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        audioContextRef.current = new AudioCtx();
+      }
+      playMelody();
+    }
   }, [playMelody, spawnPoop]);
 
   const togglePause = useCallback(() => {
@@ -456,7 +511,22 @@ export const SpritePoopGame = () => {
     setIsPaused(state.paused);
     musicPlayingRef.current = !state.paused;
     if (musicPlayingRef.current) {
-      playMelody();
+      if (!isMutedRef.current) {
+        if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
+          const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          audioContextRef.current = new AudioCtx();
+        }
+        playMelody();
+      }
+    } else {
+      if (melodyTimeoutRef.current) {
+        clearTimeout(melodyTimeoutRef.current);
+        melodyTimeoutRef.current = null;
+      }
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
     }
   }, [playMelody]);
 
@@ -509,6 +579,10 @@ export const SpritePoopGame = () => {
         togglePause();
       }
 
+      if (e.key === 'm' || e.key === 'M') {
+        toggleMute();
+      }
+
       if ((e.key === 'r' || e.key === 'R') && state.gameOver) {
         restartGame();
       }
@@ -528,7 +602,7 @@ export const SpritePoopGame = () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [restartGame, togglePause]);
+  }, [restartGame, toggleMute, togglePause]);
 
   // Main Game Loop
   useEffect(() => {
@@ -620,7 +694,7 @@ export const SpritePoopGame = () => {
 
               if (distance < collisionDistance) {
                 state.poops.splice(i, 1);
-                if (audioUnlockedRef.current && collectSoundRef.current) {
+                if (audioUnlockedRef.current && collectSoundRef.current && !isMutedRef.current) {
                   const sound = collectSoundRef.current.cloneNode() as HTMLAudioElement;
                   sound.play().catch(() => {});
                 }
@@ -647,7 +721,7 @@ export const SpritePoopGame = () => {
 
               if (distance < (PLAYER_SIZE + POWERUP_SIZE) / 2) {
                 state.powerup = null;
-                if (audioUnlockedRef.current && powerupSoundRef.current) {
+                if (audioUnlockedRef.current && powerupSoundRef.current && !isMutedRef.current) {
                   const sound = powerupSoundRef.current.cloneNode() as HTMLAudioElement;
                   sound.play().catch(() => {});
                 }
@@ -704,7 +778,7 @@ export const SpritePoopGame = () => {
 
                 if (dist < (BOUNCER_SIZE + POOP_SIZE) / 2 - 5) {
                   state.poops.splice(j, 1);
-                  if (audioUnlockedRef.current && collectSoundRef.current) {
+                  if (audioUnlockedRef.current && collectSoundRef.current && !isMutedRef.current) {
                     const sound = collectSoundRef.current.cloneNode() as HTMLAudioElement;
                     sound.play().catch(() => {});
                   }
@@ -999,10 +1073,14 @@ export const SpritePoopGame = () => {
 
   // Handle Audio Unlock on Click
   const handleStartGame = () => {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    audioContextRef.current = new AudioCtx();
-    musicPlayingRef.current = true;
-    playMelody();
+    if (!isMutedRef.current) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      audioContextRef.current = new AudioCtx();
+      musicPlayingRef.current = true;
+      playMelody();
+    } else {
+      musicPlayingRef.current = true;
+    }
 
     if (collectSoundRef.current) {
       collectSoundRef.current
@@ -1037,10 +1115,16 @@ export const SpritePoopGame = () => {
           <h1 className="text-base font-bold text-orange-400">Verosek Sprite Collector</h1>
         </div>
         <button
-          className="text-xs text-neutral-400 hover:text-white transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://verosek.solutions')}
+          onClick={toggleMute}
+          className={`px-3 py-1 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 cursor-pointer border ${
+            isMuted
+              ? 'bg-red-950/80 hover:bg-red-900 text-red-300 border-red-700/80'
+              : 'bg-neutral-700 hover:bg-neutral-600 text-neutral-200 border-neutral-600'
+          }`}
+          title="Toggle Audio (M)"
         >
-          ← Verosek Solutions
+          <span>{isMuted ? '🔇' : '🔊'}</span>
+          <span>{isMuted ? 'Muted' : 'Audio ON'}</span>
         </button>
       </header>
 
@@ -1058,9 +1142,13 @@ export const SpritePoopGame = () => {
           >
             Click to Start
           </button>
-          <div className="mt-3 text-[10px] text-neutral-400">
-            Unlocks audio & music
-          </div>
+          <button
+            onClick={toggleMute}
+            className="mt-3 px-3 py-1.5 bg-neutral-700 hover:bg-neutral-600 text-white text-xs rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>{isMuted ? '🔇 Audio Muted' : '🔊 Audio Enabled'}</span>
+            <span className="text-neutral-400 text-[10px]">(Tap to {isMuted ? 'Unmute' : 'Mute'})</span>
+          </button>
         </div>
       )}
 
@@ -1092,9 +1180,17 @@ export const SpritePoopGame = () => {
           {/* Game Controls & Instructions */}
           <div className="mt-2 w-full flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-400 bg-neutral-800/50 p-2.5 rounded-lg border border-neutral-700/50">
             <div className="text-center sm:text-left">
-              <span className="font-semibold text-neutral-200">Controls:</span> Arrow Keys / WASD | <kbd className="px-1 bg-neutral-700 rounded text-neutral-100">P</kbd> Pause | <kbd className="px-1 bg-neutral-700 rounded text-neutral-100">R</kbd> Restart
+              <span className="font-semibold text-neutral-200">Controls:</span> Arrow Keys / WASD | <kbd className="px-1 bg-neutral-700 rounded text-neutral-100">P</kbd> Pause | <kbd className="px-1 bg-neutral-700 rounded text-neutral-100">M</kbd> Mute | <kbd className="px-1 bg-neutral-700 rounded text-neutral-100">R</kbd> Restart
             </div>
             <div className="flex gap-2">
+              <button
+                onClick={toggleMute}
+                className={`px-2.5 py-1 text-white rounded font-medium transition cursor-pointer flex items-center gap-1 ${
+                  isMuted ? 'bg-red-800 hover:bg-red-700' : 'bg-neutral-700 hover:bg-neutral-600'
+                }`}
+              >
+                <span>{isMuted ? '🔇 Unmute' : '🔊 Mute'}</span>
+              </button>
               <button
                 onClick={togglePause}
                 className="px-2.5 py-1 bg-neutral-700 hover:bg-neutral-600 text-white rounded font-medium transition cursor-pointer"
@@ -1158,26 +1254,7 @@ export const SpritePoopGame = () => {
 
       {/* Footer */}
       <footer className="mt-auto pt-3 pb-1 flex gap-3 text-xs text-neutral-500">
-        <button
-          className="hover:text-neutral-300 transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span>|</span>
-        <button
-          className="hover:text-neutral-300 transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span>|</span>
-        <button
-          className="hover:text-neutral-300 transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
-        </button>
+        <span>Retro Arcade Mode</span>
       </footer>
     </div>
   );

@@ -1,6 +1,6 @@
 import './index.css';
 
-import { context, navigateTo, requestExpandedMode } from '@devvit/web/client';
+import { context, requestExpandedMode } from '@devvit/web/client';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -44,26 +44,7 @@ export const Splash = () => {
 
       {/* Footer Nav */}
       <footer className="w-full flex justify-center gap-4 py-2 text-xs text-neutral-500 border-t border-neutral-800">
-        <button
-          className="hover:text-neutral-300 transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://verosek.solutions')}
-        >
-          Verosek.solutions
-        </button>
-        <span>|</span>
-        <button
-          className="hover:text-neutral-300 transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span>|</span>
-        <button
-          className="hover:text-neutral-300 transition-colors cursor-pointer"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
+        <span>Retro Arcade Mode</span>
       </footer>
     </div>
   );
